@@ -173,7 +173,7 @@ main, .nav, .footer { position: relative; z-index: 1; }
 .sources { margin-top: 34px; font-size: .85rem; color: var(--muted); }
 
 /* ---------- PARTNERS ---------- */
-.partners { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.partners { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .partner {
   background: var(--bg); min-height: 170px; padding: 28px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;

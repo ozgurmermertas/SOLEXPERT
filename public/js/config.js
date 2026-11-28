@@ -35,10 +35,8 @@ window.SOLEXPERT_CONFIG = {
     { name: "Solana", logo: "assets/logos/solana.svg", url: "https://solana.com", role: "Zincir üstü token verisi", roleEn: "On-chain token data" },
     { name: "Helius", logo: "assets/logos/helius.svg", url: "https://helius.dev", role: "Solana RPC ve DAS verisi", roleEn: "Solana RPC and DAS data" },
     { name: "Jupiter", logo: "assets/logos/jupiter.svg", url: "https://jup.ag", role: "Satış testi (fiyat teklifi)", roleEn: "Sell test (price quote)" },
-    { name: "DexScreener", logo: "assets/logos/dexscreener.svg", url: "https://dexscreener.com", role: "Likidite ve havuz yaşı", roleEn: "Liquidity and pool age" },
     { name: "Firecrawl", logo: "assets/logos/firecrawl.svg", url: "https://firecrawl.dev", role: "Proje sitesinin taranması", roleEn: "Project website scanning" },
     { name: "Gemini", logo: "assets/logos/gemini.svg", url: "https://ai.google.dev", role: "Site analizi ve rapor özeti", roleEn: "Website analysis and report summary" },
     { name: "ElevenLabs", logo: "assets/logos/elevenlabs.svg", url: "https://elevenlabs.io", role: "Sesli rapor", roleEn: "Voice reports" },
-    { name: "Vercel", logo: "assets/logos/vercel.svg", url: "https://vercel.com", role: "Yayın ve barındırma", roleEn: "Deployment and hosting" },
   ],
 };
