@@ -1,7 +1,7 @@
 // TÜM puan kuralları burada. Ham gerçekler → kontrol kartları → 0–100 risk skoru.
 // Kural değişirse CLAUDE.md'deki tabloyu da güncelle.
 // Her kontrol: Türkçe detail + İngilizce detailEn + kısa teknik değer (arayüzde "Teknik detay").
-import type { CheckResult, RiskLevel, TokenInfo, WebsiteNote } from "../types";
+import type { CheckResult, RiskLevel, WebsiteNote } from "../types";
 import type { Facts } from "../facts";
 import { isDangerousGroup } from "../onchain/bundle";
 
@@ -32,7 +32,7 @@ const TOO_MANY_HOLDERS: Text = {
   en: "The distribution could not be calculated because the token has too many holders.",
 };
 
-export function buildChecks(f: Facts): CheckResult[] {
+export function buildChecks(f: Facts, established = isEstablished(f)): CheckResult[] {
   const checks: CheckResult[] = [];
 
   // ---- 1. Anahtarlar ----
@@ -304,7 +304,13 @@ export function buildChecks(f: Facts): CheckResult[] {
   const metaBase = { id: "metadata", group: "proje", title: "Metadata yetkisi" } as const;
   const ua = f.metadata?.updateAuthority;
   if (ua === undefined) checks.push(unknown(metaBase));
-  else if (ua) {
+  else if (ua && established) {
+    // Köklü token: bilgi olarak kartta kalır, puan eklemez.
+    checks.push(result(metaBase, "gecti", 0, {
+      tr: "Bilgi: token'ın adı, logosu ve site linki sonradan değiştirilebilir (metadata güncelleme yetkisi açık). Köklü bir token olduğu için puana eklenmedi.",
+      en: "Note: the token's name, logo and website link can be changed later (metadata update authority is active). Not scored because this is an established token.",
+    }, `updateAuthority: ${short(ua)}`));
+  } else if (ua) {
     checks.push(result(metaBase, "dikkat", 5, {
       tr: "Token'ın adı, logosu ve site linki sonradan değiştirilebilir (metadata güncelleme yetkisi açık).",
       en: "The token's name, logo and website link can be changed later (metadata update authority is active).",
@@ -399,15 +405,17 @@ const ESTABLISHED_MIN_LIQUIDITY = 1_000_000;
 const ESTABLISHED_MIN_AGE_DAYS = 90;
 
 /**
- * Köklü token: basma ve dondurma yetkileri kapalı, likidite 1 milyon $ üzeri, 90 günden eski.
- * Bunlarda bilinmeyen kritik kontrol seviyeyi yükseltmez.
+ * Köklü token: Jupiter doğrulanmış listesinde, YA DA basma ve dondurma yetkileri kapalı,
+ * likidite 1 milyon $ üzeri ve 90 günden eski.
+ * Etkisi sadece iki yerde: bilinmeyen kritik kontrol seviyeyi yükseltmez, metadata yetkisi puan eklemez.
+ * Tehlikeli bulgular ve skor tabanları (ör. bundle → 61) köklü token'larda da aynen geçerlidir.
  */
-export function isEstablished(checks: CheckResult[], token: Pick<TokenInfo, "liquidityUsd" | "createdAt">): boolean {
-  const passed = (id: CheckResult["id"]) => checks.some((c) => c.id === id && c.status === "gecti");
-  const created = token.createdAt ? new Date(token.createdAt).getTime() : NaN;
-  const ageDays = (Date.now() - created) / 86_400_000;
-  return passed("mint_authority") && passed("freeze_authority")
-    && (token.liquidityUsd ?? 0) > ESTABLISHED_MIN_LIQUIDITY
+export function isEstablished(f: Facts): boolean {
+  if (f.jupVerified === true) return true;
+  const created = f.creator?.createdAt ?? f.market?.pairCreatedAt ?? null;
+  const ageDays = created ? (Date.now() - new Date(created).getTime()) / 86_400_000 : NaN;
+  return !f.mint.mintAuthority && !f.mint.freezeAuthority
+    && (f.market?.liquidityUsd ?? 0) > ESTABLISHED_MIN_LIQUIDITY
     && Number.isFinite(ageDays) && ageDays > ESTABLISHED_MIN_AGE_DAYS;
 }
 
@@ -417,14 +425,14 @@ export function isEstablished(checks: CheckResult[], token: Pick<TokenInfo, "liq
  */
 export function computeScore(
   checks: CheckResult[],
-  token: Pick<TokenInfo, "liquidityUsd" | "createdAt">,
+  established: boolean,
 ): { score: number; level: RiskLevel; dataGap: boolean } {
   let score = Math.min(100, checks.reduce((s, c) => s + c.points, 0));
   score = Math.max(score, scoreFloor(checks));
   let dataGap = false;
   if (score < MIN_DIKKAT
     && checks.some((c) => c.status === "bilinmiyor" && CRITICAL_IF_UNKNOWN.includes(c.id))
-    && !isEstablished(checks, token)) {
+    && !established) {
     score = MIN_DIKKAT; // gösterge ile seviye tutarlı kalsın
     dataGap = true;
   }
@@ -434,6 +442,7 @@ export function computeScore(
 
 export function positiveSignals(f: Facts): string[] {
   const out: string[] = [];
+  if (f.jupVerified) out.push("Jupiter doğrulanmış listesinde.");
   if (!f.mint.mintAuthority && !f.mint.freezeAuthority) out.push("Basma ve dondurma yetkileri kapatılmış.");
   if (f.lp && !f.lp.bondingCurve && (f.lp.lockedPct ?? 0) >= 90) out.push("Likidite kilitli veya yakılmış.");
   if (f.market && f.market.liquidityUsd >= 1_000_000) out.push("Derin likidite (1 milyon $ üzeri).");

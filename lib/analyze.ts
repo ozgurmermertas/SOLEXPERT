@@ -5,13 +5,14 @@ import { getCreatorFacts, getHolderFacts } from "./onchain/holders";
 import { getBundleFacts } from "./onchain/bundle";
 import { isTooManyAccountsError } from "./onchain/owners";
 import { getMarketFacts } from "./onchain/market";
+import { getJupiterVerified } from "./onchain/jupiterToken";
 import { getSellFacts } from "./onchain/sellTest";
 import { getLpFacts } from "./onchain/lpLock";
 import { getPriceHistory } from "./onchain/priceHistory";
 import { getWebsiteFacts } from "./offchain/website";
 import { aiEnabled } from "./ai/gemini";
 import { writeSummary } from "./ai/report";
-import { buildChecks, computeScore, DATA_GAP_NOTE, positiveSignals, websiteNotes } from "./scoring/score";
+import { buildChecks, computeScore, DATA_GAP_NOTE, isEstablished, positiveSignals, websiteNotes } from "./scoring/score";
 import type { Facts } from "./facts";
 import type { TokenReport } from "./types";
 
@@ -32,7 +33,8 @@ export interface AnalyzeOptions {
 // Sunucu süreci yeniden başlarsa (ör. yeni deploy) boşalır. Kalıcı cache için TODO: Supabase.
 const CACHE_TTL_MS = 10 * 60_000;
 const CACHE_MAX = 200;
-type Base = Omit<TokenReport, "summary">;
+// dataGap sadece sunucuda kullanılır (özet notu), yanıta girmez.
+type Base = Omit<TokenReport, "summary"> & { dataGap: boolean };
 const baseCache = new Map<string, { at: number; value: Promise<Base> }>();
 const summaryCache = new Map<string, { at: number; value: Promise<string | null> }>();
 
@@ -62,9 +64,10 @@ export async function analyzeToken(rawAddress: string, opts: AnalyzeOptions = {}
     ? await cached(summaryCache, `${baseKey}|${lang}`, () => safe("summary", writeSummary(base, lang)))
     : null;
   // Seviye sadece eksik veri yüzünden "dikkat"e çıktıysa özet bunu açıkça söyler (AI kapalıyken de).
-  const note = computeScore(base.checks, base.token).dataGap ? DATA_GAP_NOTE[lang] : null;
+  const { dataGap, ...report } = base;
+  const note = dataGap ? DATA_GAP_NOTE[lang] : null;
   const summary = note ? (aiSummary ? `${note} ${aiSummary}` : note) : aiSummary;
-  return { ...base, summary };
+  return { ...report, summary };
 }
 
 async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
@@ -74,7 +77,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
 
   // 2) Birbirinden bağımsız kontroller paralel çalışır; biri çökerse diğerleri devam eder.
   let holdersTooMany = false;
-  const [metadata, holders, creator, bundle, market] = await Promise.all([
+  const [metadata, holders, creator, bundle, market, jupVerified] = await Promise.all([
     safe("metadata", getMetadataFacts(address)),
     safe("holders", getHolderFacts(address, mint.supply).catch((e) => {
       if (isTooManyAccountsError(e)) holdersTooMany = true;
@@ -83,6 +86,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
     safe("creator", getCreatorFacts(address, mint.supply)),
     safe("bundle", getBundleFacts(address, mint.supply)), // en fazla 12 sn, aşarsa null → "bilinmiyor"
     safe("market", getMarketFacts(address)),
+    safe("jupiterToken", getJupiterVerified(address)),
   ]);
 
   // 3) Fiyat ve DEX bilgisine ihtiyaç duyanlar.
@@ -103,10 +107,11 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
       }))
     : null;
 
-  const facts: Facts = { address, mint, metadata, holders, holdersTooMany, creator, bundle, market, sell, lp, website };
+  const facts: Facts = { address, mint, metadata, holders, holdersTooMany, creator, bundle, market, jupVerified, sell, lp, website };
 
   // 5) Kural tabanlı skor.
-  const checks = buildChecks(facts);
+  const established = isEstablished(facts);
+  const checks = buildChecks(facts, established);
 
   const token: Base["token"] = {
     address,
@@ -120,7 +125,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
     priceUsd: market?.priceUsd ?? null,
     liquidityUsd: market?.liquidityUsd ?? null,
   };
-  const { score, level } = computeScore(checks, token);
+  const { score, level, dataGap } = computeScore(checks, established);
 
   const report: Base = {
     token,
@@ -134,6 +139,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
     websiteNotes: websiteNotes(facts),
     attestationTx: null, // TODO (hackathon): rapor hash'ini devnet'e memo olarak yaz.
     analyzedAt: new Date().toISOString(),
+    dataGap,
   };
   return report;
 }
