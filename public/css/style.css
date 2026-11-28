@@ -46,6 +46,7 @@ main, .nav, .footer { position: relative; z-index: 1; }
 }
 .brand { text-decoration: none; font-weight: 700; letter-spacing: .06em; font-family: var(--mono); display: flex; gap: 8px; align-items: center; }
 .brand-mark { color: var(--coral); font-size: 1.3em; }
+.brand-logo { height: 28px; width: 28px; border-radius: 6px; display: block; flex-shrink: 0; }
 .nav-right { display: flex; align-items: center; gap: 12px; }
 .lang-switch {
   display: flex; padding: 4px; gap: 2px;
