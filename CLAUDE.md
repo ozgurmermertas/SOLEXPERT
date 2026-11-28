@@ -56,7 +56,6 @@ lib/
     owners.ts               (cüzdan mı havuz/program mı? + en büyük hesaplar, paylaşılan sorgu)
     priceHistory.ts         (GeckoTerminal: son 7 gün fiyat, sadece grafik için)
     market.ts               (DexScreener: likidite, yaş, linkler; 1 tekrar + 6 saatlik son iyi veri)
-    jupiterToken.ts         (Jupiter Tokens API v2: doğrulanmış/verified etiketi, 6 saat önbellek)
     sellTest.ts             (Jupiter satış teklifi)
     lpLock.ts               (likidite kilidi: pump.fun eğrisi / RugCheck)
   offchain/website.ts       ← BACKEND  (Firecrawl + Gemini kırmızı bayrak işaretleme)
@@ -95,10 +94,11 @@ Skor aralıkları: 0–30 düşük (yeşil), 31–60 dikkat (sarı), 61–100 y�
 - Token 24 saatten yeni (`age` "dikkat") **ve** likidite 10.000 $ altı (`liquidity` "tehlikeli") → skor en az **61** (yüksek).
 - `sell_test`, `liquidity` veya `top10` "bilinmiyor" ise skor en az **31** (dikkat) olur ve özetin başına
   "Bazı kontrollerin verisi alınamadı, bu yüzden dikkatli olunmalı." eklenir (AI kapalıyken özet bu cümledir).
-  İstisna — köklü token → bu kural uygulanmaz. Köklü token (`isEstablished`): Jupiter doğrulanmış listesinde
-  (`lite-api.jup.ag/tokens/v2/search`, `isVerified`) **ya da** basma ve dondurma yetkisi kapalı, likidite > 1 milyon $
-  ve 90 günden eski. Köklü olmak sadece bu kuralı ve metadata puanını gevşetir; tehlikeli bulgular ve skor
-  tabanları aynen geçerlidir (ör. CWU da Jupiter'de "verified" ama bundle yüzünden 61 kalır).
+  İstisna — köklü token → bu kural uygulanmaz. Köklü token (`isEstablished` + `evaluateChecks`): basma ve
+  dondurma yetkisi kapalı, likidite > 1 milyon $, 90 günden eski **ve hiçbir kontrol "tehlikeli" değil**.
+  Jupiter "verified" etiketi KULLANILMAZ: güvenlik sinyali değildir (bilinen rug pull CWU da listede).
+  Köklü olmak sadece bu kuralı ve metadata puanını gevşetir.
+- Seviye "yüksek" ise `positiveSignals` boş döner (kırmızı raporda yanlış güven vermesin).
 - DexScreener başarısız olursa bir kez tekrar denenir; yine olmazsa token'ın son iyi market verisi (≤ 6 saat) kullanılır.
 - Sahibi milyonlarca olan token'larda (ör. Wrapped SOL) Helius `getTokenLargestAccounts` reddeder ("Too many accounts"):
   `top10` ve `bundle` "bilinmiyor" kalır, metin "Çok fazla sahibi olduğu için dağılım hesaplanamadı." olur.

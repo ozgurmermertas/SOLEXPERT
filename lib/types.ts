@@ -79,7 +79,7 @@ export interface TokenReport {
   score: number;            // 0–100, kural tabanlı (lib/scoring/score.ts)
   level: RiskLevel;
   checks: CheckResult[];
-  positiveSignals: string[]; // Örn: "Jupiter doğrulanmış listesinde"
+  positiveSignals: string[]; // Örn: "Basma ve dondurma yetkileri kapatılmış." Seviye "yuksek" ise boş.
   holderDistribution: HolderDistribution | null; // ilk 10'un özet dağılımı; alınamazsa null
   topHolders: HolderRow[] | null;   // ilk 20 hesap tek tek (dağılım grafiği); alınamazsa null
   priceHistory: PricePoint[] | null; // son 7 gün, 4 saatlik (fiyat grafiği; GeckoTerminal); yoksa null

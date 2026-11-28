@@ -5,14 +5,13 @@ import { getCreatorFacts, getHolderFacts } from "./onchain/holders";
 import { getBundleFacts } from "./onchain/bundle";
 import { isTooManyAccountsError } from "./onchain/owners";
 import { getMarketFacts } from "./onchain/market";
-import { getJupiterVerified } from "./onchain/jupiterToken";
 import { getSellFacts } from "./onchain/sellTest";
 import { getLpFacts } from "./onchain/lpLock";
 import { getPriceHistory } from "./onchain/priceHistory";
 import { getWebsiteFacts } from "./offchain/website";
 import { aiEnabled } from "./ai/gemini";
 import { writeSummary } from "./ai/report";
-import { buildChecks, computeScore, DATA_GAP_NOTE, isEstablished, positiveSignals, websiteNotes } from "./scoring/score";
+import { computeScore, DATA_GAP_NOTE, evaluateChecks, positiveSignals, websiteNotes } from "./scoring/score";
 import type { Facts } from "./facts";
 import type { TokenReport } from "./types";
 
@@ -77,7 +76,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
 
   // 2) Birbirinden bağımsız kontroller paralel çalışır; biri çökerse diğerleri devam eder.
   let holdersTooMany = false;
-  const [metadata, holders, creator, bundle, market, jupVerified] = await Promise.all([
+  const [metadata, holders, creator, bundle, market] = await Promise.all([
     safe("metadata", getMetadataFacts(address)),
     safe("holders", getHolderFacts(address, mint.supply).catch((e) => {
       if (isTooManyAccountsError(e)) holdersTooMany = true;
@@ -86,7 +85,6 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
     safe("creator", getCreatorFacts(address, mint.supply)),
     safe("bundle", getBundleFacts(address, mint.supply)), // en fazla 12 sn, aşarsa null → "bilinmiyor"
     safe("market", getMarketFacts(address)),
-    safe("jupiterToken", getJupiterVerified(address)),
   ]);
 
   // 3) Fiyat ve DEX bilgisine ihtiyaç duyanlar.
@@ -107,11 +105,10 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
       }))
     : null;
 
-  const facts: Facts = { address, mint, metadata, holders, holdersTooMany, creator, bundle, market, jupVerified, sell, lp, website };
+  const facts: Facts = { address, mint, metadata, holders, holdersTooMany, creator, bundle, market, sell, lp, website };
 
   // 5) Kural tabanlı skor.
-  const established = isEstablished(facts);
-  const checks = buildChecks(facts, established);
+  const { checks, established } = evaluateChecks(facts);
 
   const token: Base["token"] = {
     address,
@@ -132,7 +129,7 @@ async function runAnalysis(address: string, withAi: boolean): Promise<Base> {
     score,
     level,
     checks,
-    positiveSignals: positiveSignals(facts),
+    positiveSignals: positiveSignals(facts, level),
     holderDistribution: holders?.distribution ?? null,
     topHolders: holders?.topHolders ?? null,
     priceHistory: priceHistory ?? null,

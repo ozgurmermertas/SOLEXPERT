@@ -100,8 +100,6 @@ export interface Facts {
   creator: CreatorFacts | null;
   bundle: BundleFacts | null;
   market: MarketFacts | null;
-  /** Jupiter doğrulanmış listesinde mi? (null = öğrenilemedi) */
-  jupVerified: boolean | null;
   sell: SellFacts | null;
   lp: LpFacts | null;
   website: WebsiteFacts | null;

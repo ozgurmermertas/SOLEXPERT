@@ -32,7 +32,21 @@ const TOO_MANY_HOLDERS: Text = {
   en: "The distribution could not be calculated because the token has too many holders.",
 };
 
-export function buildChecks(f: Facts, established = isEstablished(f)): CheckResult[] {
+/**
+ * Kontrolleri üretir ve token'ın köklü olup olmadığına karar verir.
+ * Köklü sayılmak metadata puanını etkiler, ama herhangi bir "tehlikeli" kontrol köklü sayılmayı engeller.
+ * (Metadata kontrolü en fazla "dikkat" olur, bu yüzden ikinci geçiş sonucu değiştirmez.)
+ */
+export function evaluateChecks(f: Facts): { checks: CheckResult[]; established: boolean } {
+  const base = isEstablished(f);
+  const first = buildChecks(f, base);
+  if (!base || !hasDanger(first)) return { checks: first, established: base };
+  return { checks: buildChecks(f, false), established: false };
+}
+
+const hasDanger = (checks: CheckResult[]) => checks.some((c) => c.status === "tehlikeli");
+
+export function buildChecks(f: Facts, established: boolean): CheckResult[] {
   const checks: CheckResult[] = [];
 
   // ---- 1. Anahtarlar ----
@@ -405,13 +419,12 @@ const ESTABLISHED_MIN_LIQUIDITY = 1_000_000;
 const ESTABLISHED_MIN_AGE_DAYS = 90;
 
 /**
- * Köklü token: Jupiter doğrulanmış listesinde, YA DA basma ve dondurma yetkileri kapalı,
- * likidite 1 milyon $ üzeri ve 90 günden eski.
+ * Köklü token, sadece zincir ve market verisiyle: basma ve dondurma yetkileri kapalı,
+ * likidite 1 milyon $ üzeri ve 90 günden eski. (Jupiter "verified" kullanılmaz: CWU gibi rug pull'lar da listede.)
+ * Ayrıca hiçbir kontrol "tehlikeli" olmamalı (evaluateChecks uygular).
  * Etkisi sadece iki yerde: bilinmeyen kritik kontrol seviyeyi yükseltmez, metadata yetkisi puan eklemez.
- * Tehlikeli bulgular ve skor tabanları (ör. bundle → 61) köklü token'larda da aynen geçerlidir.
  */
 export function isEstablished(f: Facts): boolean {
-  if (f.jupVerified === true) return true;
   const created = f.creator?.createdAt ?? f.market?.pairCreatedAt ?? null;
   const ageDays = created ? (Date.now() - new Date(created).getTime()) / 86_400_000 : NaN;
   return !f.mint.mintAuthority && !f.mint.freezeAuthority
@@ -440,9 +453,10 @@ export function computeScore(
   return { score, level, dataGap };
 }
 
-export function positiveSignals(f: Facts): string[] {
+/** Olumlu sinyaller. Seviye "yüksek" ise hiç gösterilmez (kırmızı raporda yanlış güven vermesin). */
+export function positiveSignals(f: Facts, level: RiskLevel): string[] {
+  if (level === "yuksek") return [];
   const out: string[] = [];
-  if (f.jupVerified) out.push("Jupiter doğrulanmış listesinde.");
   if (!f.mint.mintAuthority && !f.mint.freezeAuthority) out.push("Basma ve dondurma yetkileri kapatılmış.");
   if (f.lp && !f.lp.bondingCurve && (f.lp.lockedPct ?? 0) >= 90) out.push("Likidite kilitli veya yakılmış.");
   if (f.market && f.market.liquidityUsd >= 1_000_000) out.push("Derin likidite (1 milyon $ üzeri).");
